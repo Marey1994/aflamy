@@ -142,18 +142,19 @@
   .player.cinema .frame{max-width:none;width:100%;height:100%;aspect-ratio:auto}
   .player.cinema .frame.vertical{max-width:none}
 
-  /* party */
+  /* party — جوه المشغل */
   .party{
-    position:fixed;z-index:60;inset-inline-start:0;bottom:0;width:min(100%,400px);max-height:62vh;
-    background:var(--panel);border:1px solid var(--line);border-end-start-radius:0;
-    border-start-end-radius:16px;display:flex;flex-direction:column;
-    box-shadow:0 18px 60px rgba(0,0,0,.55);
+    position:relative;z-index:60;flex:0 0 auto;max-height:46%;
+    background:var(--panel);border-top:1px solid var(--line);
+    display:flex;flex-direction:column;
   }
+  .player.cinema .party{position:absolute;bottom:0;inset-inline:0;max-height:52%;
+    border-start-start-radius:16px;border-start-end-radius:16px;box-shadow:0 -14px 50px rgba(0,0,0,.6)}
   .party[hidden]{display:none}
   .party header{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
   .party header b{font-size:14px}
   .party .x{margin-inline-start:auto;background:transparent;border:0;color:var(--dim);font-size:20px;cursor:pointer;padding:0 4px}
-  .party .body{padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  .party .body{padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
   .party .lbl{font-size:11.5px;color:var(--dim)}
   .code{
     font-size:22px;font-weight:700;letter-spacing:4px;color:var(--gold);
@@ -172,6 +173,8 @@
   .msg .who{font-size:10.5px;color:var(--gold);display:block;margin-bottom:2px}
   .msg.me{align-self:flex-start;background:#1d2735}
   .msg.them{align-self:flex-end;background:#101822}
+  .voicebar{display:flex;flex-direction:column;gap:6px;padding:9px 14px;border-top:1px solid var(--line);background:var(--panel)}
+  .voicebar[hidden]{display:none}
   .chatrow{display:flex;gap:6px;padding:10px 14px 12px;border-top:1px solid var(--line)}
   .chatrow input{
     flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);
@@ -197,7 +200,8 @@
     .card .name{font-size:15.5px}
     h2.sec{margin:26px 20px 2px;font-size:17px}
     .services{padding:14px 20px 6px}
-    .party{inset-inline-start:auto;inset-inline-end:16px;bottom:16px;border-radius:16px}
+    .party{position:absolute;inset-inline-start:0;top:54px;bottom:0;width:360px;max-height:none;border-top:0;border-inline-end:1px solid var(--line);box-shadow:-14px 0 50px rgba(0,0,0,.5)}
+    .player.cinema .party{width:360px;inset-inline-start:0;inset-inline-end:auto;top:0;max-height:none;border-radius:0}
   }
 </style>
 </head>
@@ -230,7 +234,8 @@
   <div class="pbar">
     <button class="btn ghost sm" id="back" aria-label="رجوع">→ رجوع</button>
     <div class="pname"><b id="pTitle"></b><i id="pSub"></i></div>
-    <button class="btn sm" id="partyBtn">👥 اتفرجوا مع بعض</button>
+    <button class="btn sm" id="shareBtn">شير</button>
+    <button class="btn sm" id="partyBtn">اتفرجوا مع بعض</button>
     <button class="btn sm" id="cinemaBtn" aria-label="تكبير">⛶</button>
   </div>
   <div class="stage"><div class="frame" id="frame"></div></div>
@@ -239,17 +244,18 @@
     <div class="t" id="pInfoTitle"></div>
     <div class="s" id="pInfoMeta"></div>
   </div>
-</div>
-
-<!-- party panel -->
 <div class="party" id="party" hidden>
   <header><b>اتفرجوا مع بعض</b><button class="x" id="partyClose" aria-label="قفل">×</button></header>
   <div class="body" id="partyBody"></div>
+  <div class="voicebar" id="voiceBar" hidden></div>
+  <audio id="partyAudio" autoplay playsinline></audio>
   <div class="chatrow" id="chatRow" hidden>
     <input id="chatInput" type="text" placeholder="اكتب رسالة..." aria-label="رسالة">
     <button class="btn primary sm" id="chatSend">بعت</button>
   </div>
 </div>
+</div>
+
 
 <div class="toast" id="toast"></div>
 
@@ -592,7 +598,7 @@ function closePlayer(){
 
 /* ---------------- party ---------------- */
 var PREFIX='mareyfilmz-';
-var party={role:null,peer:null,conn:null,code:null,name:'',peerName:'',open:false,filmId:null};
+var party={role:null,peer:null,conn:null,code:null,name:'',peerName:'',open:false,filmId:null,remoteId:null};
 
 function getName(){
   var n=load('flm.name','');
@@ -611,11 +617,12 @@ function partyCode(){
   return s;
 }
 function openParty(){party.open=true;$('party').hidden=false;renderParty()}
-function closeParty(){party.open=false;$('party').hidden=true}
+function closeParty(){party.open=false;$('party').hidden=true;endVoice()}
 function renderParty(){
   var b=$('partyBody'),f=P.film;
   var filmLine=f?'<div class="lbl">الفيلم: '+f.ar+'</div>':'';
   if(!party.role){
+    if($('voiceBar'))$('voiceBar').hidden=true;
     b.innerHTML=filmLine+
       '<div class="lbl">اعمل غرفة وابعت اللينك لصاحبك — الاتنين بيتفرجوا على نفس الفيلم في نفس الوقت، ومعاكم شات.</div>'+
       '<div class="namebox"><input id="nameInput" placeholder="اسمك" value="'+esc(getName())+'"><button class="btn primary sm" id="nameSave">حفظ</button></div>'+
@@ -628,12 +635,18 @@ function renderParty(){
     $('joinBtn').onclick=function(){var v=($('nameInput').value||'').trim();if(v)save('flm.name',v);var c=($('joinCode').value||'').trim().toUpperCase();if(c)joinParty(c)};
   } else {
     var link=shareLink();
+    if($('voiceBar'))$('voiceBar').hidden=false;
     b.innerHTML=filmLine+
       '<div class="lbl">رقم الغرفة</div><div class="code">'+party.code+'</div>'+
       '<div class="lbl">لينك الغرفة (يفتح الفيلم نفسه عند صاحبك)</div>'+
       '<div class="linkrow"><input id="shareInput" readonly value="'+esc(link)+'"><button class="btn sm primary" id="copyBtn">نسخ</button></div>'+
       '<div class="status" id="pStatus"><span class="dot"></span>'+(party.role==='host'?'مستني حد يدخل...':'بتحاول تتوصل...')+'</div>'+
+      '<div class="lbl">'+(party.role==='host'?'إنت اللي بتتحكم: أي تشغيل أو وقف أو تقديم عندك بيوصل لصاحبك في نفس اللحظة.':'صاحب الغرفة هو اللي بيتحكم في التشغيل — إنت بتتابع معاه أوتوماتيك.')+'</div>'+
       '<div class="lbl">الشات</div><div class="chat" id="chat"></div>';
+    var vb=$('voiceBar');
+    vb.hidden=false;
+    vb.innerHTML='<button class="btn sm" id="micBtn" style="justify-content:center">المايك مقفول — دوس للتشغيل</button>'+
+      '<div class="status" id="vStatus"><span class="dot"></span>الصوت مقفول</div>';
     $('copyBtn').onclick=function(){
       var inp=$('shareInput');
       if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(inp.value).then(function(){toast('اللينك اتنسخ')},function(){inp.select();toast('انسخ اللينك من الخانة')})}
@@ -641,40 +654,56 @@ function renderParty(){
     };
     if(party.conn&&party.conn.open)setStatus(party.role==='host'?('متصل: '+(party.peerName||'صاحبك')):'متصل بالغرفة',true);
   }
+  var mb=$('micBtn');
+  if(mb){mb.onclick=toggleMic;micLabel();if(voice.stream)vStatus(voice.muted?'المايك مكتوم':'المايك شغال',!voice.muted)}
   $('chatRow').hidden=!party.role;
 }
 function shareLink(){
   var base=location.href.split('#')[0];
   return base+'#r='+party.code+'&f='+(P.film?P.film.id:'');
 }
+function copyLink(){
+  var l=shareLink();
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(l).then(function(){toast('اللينك اتنسخ — ابعته لصاحبك')},function(){toast('انسخ اللينك من الخانة')});
+  } else toast('انسخ اللينك من الخانة');
+}
+function shareNow(){
+  if(!P.film){toast('افتح فيلم الأول');return}
+  if(!party.role){openParty();hostParty();return}
+  copyLink();
+}
 function hostParty(){
-  party.role='host';party.code=partyCode();party.name=getName()||'الغرفة';party.filmId=P.film?P.film.id:null;
-  renderParty();
+  party.role='host';party.code=partyCode();party.name=getName()||'الغرفة';party.filmId=P.film?P.film.id:null;party.remoteId=null;
+  renderParty();copyLink();
   try{
     party.peer=new Peer(PREFIX+party.code,{debug:0});
     party.peer.on('open',function(){setStatus('الغرفة جاهزة — ابعت اللينك',false)});
     party.peer.on('connection',function(c){party.conn=c;wire(c)});
+    party.peer.on('call',onCall);
     party.peer.on('error',function(e){
       var m=e&&e.type;
       setStatus(m==='unavailable-id'?'الرقم ده مستخدم — اعمل غرفة تانية':(m==='network'||m==='server-error'?'السيرفر المجاني مش راضي يرد — جرب تاني':'خطأ: '+m),false);
     });
   }catch(e){setStatus('المتصفح مش بيدعم الاتصال المباشر',false)}
 }
-function joinParty(code){
-  party.role='guest';party.code=code;party.name=getName()||'صاحبك';
-  renderParty();
+function joinParty(code,auto){
+  party.role='guest';party.code=code;party.name=getName()||'ضيف';party.remoteId=PREFIX+code;
+  renderParty();openParty();
+  if(auto)setTimeout(function(){setStatus('دخلت الغرفة — بتوصل بصاحبها...',false)},50);
   try{
     party.peer=new Peer(undefined,{debug:0});
     party.peer.on('open',function(){
       var c=party.peer.connect(PREFIX+code,{reliable:true});
       party.conn=c;wire(c);
     });
+    party.peer.on('call',onCall);
     party.peer.on('error',function(e){setStatus('مش قادر أوصل للغرفة: '+(e&&e.type),false)});
   }catch(e){setStatus('المتصفح مش بيدعم الاتصال المباشر',false)}
 }
 function wire(c){
   c.on('open',function(){
-    send({k:'hi',name:party.name});
+    send({k:'hi',name:party.name,pid:(party.peer?party.peer.id:null)});
     setStatus(party.role==='host'?'حد دخل الغرفة':'متصل بالغرفة',true);
     if(party.role==='host')setTimeout(sendState,400);
   });
@@ -685,6 +714,77 @@ function wire(c){
 function send(o){
   if(party.conn&&party.conn.open){try{party.conn.send(o)}catch(e){}}
 }
+
+/* ---------------- voice (مايك جوه الغرفة) ---------------- */
+var voice={stream:null,muted:false,remote:null,calls:[]};
+function micLabel(){
+  var b=document.getElementById('micBtn');
+  if(!b)return;
+  var on=!!voice.stream&&!voice.muted;
+  b.className='btn sm'+(on?' primary':'');
+  b.textContent=on?'المايك شغال — دوس للكتم':'المايك مقفول — دوس للتشغيل';
+}
+function vStatus(txt,on){
+  var el=document.getElementById('vStatus');
+  if(!el)return;
+  el.className='status'+(on?' on':'');
+  el.innerHTML='<span class="dot"></span>'+txt;
+}
+function toggleMic(){
+  if(!party.conn||!party.conn.open){vStatus('استنى لما حد يدخل الغرفة الأول',false);return}
+  if(voice.stream){
+    voice.muted=!voice.muted;
+    voice.stream.getAudioTracks().forEach(function(t){t.enabled=!voice.muted});
+    micLabel();
+    vStatus(voice.muted?'المايك مكتوم — صاحبك مش سامعك':'المايك شغال',!voice.muted);
+    return;
+  }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){vStatus('المتصفح مش بيدعم المايك',false);return}
+  vStatus('بستأذن على المايك...',false);
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}).then(function(s){
+    voice.stream=s;voice.muted=false;micLabel();
+    s.getAudioTracks().forEach(function(t){t.onended=function(){endVoice();vStatus('المايك اتفصل',false)}});
+    vStatus('المايك شغال — اتكلم عادي',true);
+    callRemote();
+  },function(e){
+    var n=(e&&e.name)||'';
+    var msg=(n==='NotAllowedError'||n==='PermissionDeniedError')?'الميكروفون مرفوض. دوس على علامة القفل جنب اللينك، اسمح بالمايك، وبعدين دوس تاني.'
+      :(n==='NotFoundError'||n==='DevicesNotFoundError')?'مفيش ميكروفون على الجهاز ده.'
+      :(n==='NotReadableError')?'المايك مشغول بتطبيق تاني — اقفله وجرب تاني.'
+      :'مش قادر أفتح المايك: '+(n||'خطأ غير معروف');
+    vStatus(msg,false);
+  });
+}
+function callRemote(){
+  if(!voice.stream||!party.peer||!party.remoteId)return;
+  try{
+    var c=party.peer.call(party.remoteId,voice.stream);
+    if(!c)return;
+    voice.calls.push(c);
+    c.on('stream',function(rs){playRemote(rs)});
+    c.on('error',function(){vStatus('مشكلة في مكالمة الصوت',false)});
+  }catch(e){vStatus('مش قادر أفتح مكالمة صوت',false)}
+}
+function playRemote(s){
+  voice.remote=s;
+  var a=document.getElementById('partyAudio');
+  if(!a)return;
+  a.srcObject=s;
+  var p=a.play();if(p&&p.catch)p.catch(function(){});
+}
+function onCall(c){
+  voice.calls.push(c);
+  try{c.answer(voice.stream||new MediaStream())}catch(e){try{c.answer()}catch(e2){}}
+  c.on('stream',function(rs){playRemote(rs);vStatus('الصوت متصل — سامع صاحبك',true)});
+  c.on('error',function(){vStatus('مشكلة في الصوت',false)});
+}
+function endVoice(){
+  if(voice.stream){try{voice.stream.getTracks().forEach(function(t){t.stop()})}catch(e){}}
+  voice.stream=null;voice.muted=false;voice.remote=null;
+  voice.calls.forEach(function(c){try{c.close()}catch(e){}});voice.calls=[];
+  var a=document.getElementById('partyAudio');if(a)a.srcObject=null;
+  micLabel();
+}
 function sendState(){
   if(party.role!=='host'||!P.ready)return;
   send({k:'state',playing:M.playing(),t:M.time(),at:Date.now(),part:P.part});
@@ -693,7 +793,7 @@ setInterval(function(){if(party.role==='host'&&P.ready&&party.conn&&party.conn.o
 
 function onMsg(m){
   if(!m||!m.k)return;
-  if(m.k==='hi'){party.peerName=m.name||'صاحبك';setStatus((party.role==='host'?'متصل: ':'متصل بالغرفة — ')+party.peerName,true);if(party.role==='host')sendState();return}
+  if(m.k==='hi'){party.peerName=m.name||'صاحبك';if(m.pid){party.remoteId=m.pid;callRemote()}setStatus((party.role==='host'?'متصل: ':'متصل بالغرفة — ')+party.peerName,true);if(party.role==='host')sendState();return}
   if(m.k==='chat'){addMsg(m.name,m.text,false);return}
   if(m.k==='part'){if(m.i!==P.part){switchPart(m.i,false)}return}
   if(m.k==='req'){ // guest asked for an action; host applies then broadcasts
@@ -736,6 +836,7 @@ $('cinemaBtn').onclick=function(){
   else p.classList.toggle('cinema');
 };
 $('partyBtn').onclick=function(){if(party.open){closeParty()}else{openParty()}};
+$('shareBtn').onclick=shareNow;
 $('partyClose').onclick=closeParty;
 $('chatSend').onclick=function(){
   var i=$('chatInput'),v=(i.value||'').trim();if(!v)return;
@@ -759,15 +860,8 @@ function boot(){
   if(q.f)setTimeout(function(){
     openFilm(q.f);
     if(q.r){
-      party.role=null;party.code=q.r;
-      openParty();
-      var b=$('partyBody');
-      var hint=document.createElement('div');
-      hint.className='lbl';
-      hint.style.color='#ffd479';
-      hint.textContent='صاحبك فتح غرفة على الفيلم ده — اكتب اسمك وادخل عشان تتفرجوا سوا.';
-      b.insertBefore(hint,b.firstChild);
-      var ji=$('joinCode');if(ji)ji.value=q.r;
+      joinParty(q.r,true);
+      toast('دخلت غرفة '+q.r+' — صاحب الغرفة هو اللي بيتحكم');
     }
   },60);
 }
