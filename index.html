@@ -589,6 +589,7 @@ var M={
 };
 function guard(fn){P.applying=true;try{fn()}catch(e){}setTimeout(function(){P.applying=false},420)}
 function closePlayer(){
+  leaveParty();
   $('player').hidden=true;document.body.style.overflow='';
   frameEl().innerHTML='';
   if(P.api&&P.api.destroy)P.api.destroy();
@@ -609,7 +610,9 @@ function setStatus(txt,on){
   var el=document.getElementById('pStatus');
   if(!el)return;
   el.className='status'+(on?' on':'');
-  el.innerHTML='<span class="dot"></span>'+txt;
+  el.textContent='';
+  var d=document.createElement('span');d.className='dot';
+  el.appendChild(d);el.appendChild(document.createTextNode(String(txt==null?'':txt)));
 }
 function partyCode(){
   var a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s='';
@@ -618,6 +621,13 @@ function partyCode(){
 }
 function openParty(){party.open=true;$('party').hidden=false;renderParty()}
 function closeParty(){party.open=false;$('party').hidden=true;endVoice()}
+function leaveParty(){
+  endVoice();
+  try{if(party.conn)party.conn.close()}catch(e){}
+  try{if(party.peer)party.peer.destroy()}catch(e){}
+  party.role=null;party.conn=null;party.peer=null;party.peerName='';party.remoteId=null;party.code=null;
+  closeParty();
+}
 function renderParty(){
   var b=$('partyBody'),f=P.film;
   var filmLine=f?'<div class="lbl">الفيلم: '+f.ar+'</div>':'';
@@ -708,7 +718,7 @@ function wire(c){
     if(party.role==='host')setTimeout(sendState,400);
   });
   c.on('data',onMsg);
-  c.on('close',function(){setStatus('انقطع الاتصال',false)});
+  c.on('close',function(){endVoice();setStatus('انقطع الاتصال',false)});
   c.on('error',function(){setStatus('خطأ في الاتصال',false)});
 }
 function send(o){
@@ -716,7 +726,7 @@ function send(o){
 }
 
 /* ---------------- voice (مايك جوه الغرفة) ---------------- */
-var voice={stream:null,muted:false,remote:null,calls:[]};
+var voice={stream:null,muted:false,remote:null,calls:[],req:null};
 function micLabel(){
   var b=document.getElementById('micBtn');
   if(!b)return;
@@ -728,7 +738,9 @@ function vStatus(txt,on){
   var el=document.getElementById('vStatus');
   if(!el)return;
   el.className='status'+(on?' on':'');
-  el.innerHTML='<span class="dot"></span>'+txt;
+  el.textContent='';
+  var d=document.createElement('span');d.className='dot';
+  el.appendChild(d);el.appendChild(document.createTextNode(String(txt==null?'':txt)));
 }
 function toggleMic(){
   if(!party.conn||!party.conn.open){vStatus('استنى لما حد يدخل الغرفة الأول',false);return}
@@ -741,7 +753,9 @@ function toggleMic(){
   }
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){vStatus('المتصفح مش بيدعم المايك',false);return}
   vStatus('بستأذن على المايك...',false);
+  var req={};voice.req=req;
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}).then(function(s){
+    if(voice.req!==req){try{s.getTracks().forEach(function(t){t.stop()})}catch(e){}return}
     voice.stream=s;voice.muted=false;micLabel();
     s.getAudioTracks().forEach(function(t){t.onended=function(){endVoice();vStatus('المايك اتفصل',false)}});
     vStatus('المايك شغال — اتكلم عادي',true);
@@ -779,6 +793,7 @@ function onCall(c){
   c.on('error',function(){vStatus('مشكلة في الصوت',false)});
 }
 function endVoice(){
+  voice.req=null;
   if(voice.stream){try{voice.stream.getTracks().forEach(function(t){t.stop()})}catch(e){}}
   voice.stream=null;voice.muted=false;voice.remote=null;
   voice.calls.forEach(function(c){try{c.close()}catch(e){}});voice.calls=[];
@@ -822,7 +837,10 @@ function addMsg(who,text,mine){
   if(!c)return;
   var d=document.createElement('div');
   d.className='msg '+(mine?'me':'them');
-  d.innerHTML='<span class="who">'+esc(mine?(party.name||'أنا'):(who||'صاحبك'))+'</span>'+esc(text);
+  var w=document.createElement('span');w.className='who';
+  w.textContent=String(mine?(party.name||'أنا'):(who||'صاحبك'));
+  d.appendChild(w);
+  d.appendChild(document.createTextNode(String(text==null?'':text)));
   c.appendChild(d);c.scrollTop=c.scrollHeight;
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
@@ -837,6 +855,7 @@ $('cinemaBtn').onclick=function(){
 };
 $('partyBtn').onclick=function(){if(party.open){closeParty()}else{openParty()}};
 $('shareBtn').onclick=shareNow;
+window.addEventListener('pagehide',function(){endVoice()});
 $('partyClose').onclick=closeParty;
 $('chatSend').onclick=function(){
   var i=$('chatInput'),v=(i.value||'').trim();if(!v)return;
